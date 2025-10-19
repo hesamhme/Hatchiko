@@ -45,6 +45,8 @@ func (s *Server) Stop() {
 }
 
 func (s *Server) GetTopic(topicName string) (*Topic, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	topic, exists := s.Topics[topicName]
 	return topic, exists
 }
@@ -118,11 +120,13 @@ func (s *Server) handlePublish(request map[string]interface{}, encoder *json.Enc
 		return
 	}
 
-	topic, exists := s.GetTopic(topicName)
+	s.mu.Lock()
+	topic, exists := s.Topics[topicName]
 	if !exists {
 		topic = NewTopic(topicName)
 		s.Topics[topicName] = topic
 	}
+	s.mu.Unlock()
 
 	topic.Publish(content, int(priority))
 	encoder.Encode(map[string]string{"status": "ok"})
@@ -135,11 +139,13 @@ func (s *Server) handleSubscribe(request map[string]interface{}, encoder *json.E
 		return
 	}
 
-	topic, exists := s.GetTopic(topicName)
+	s.mu.Lock()
+	topic, exists := s.Topics[topicName]
 	if !exists {
 		topic = NewTopic(topicName)
 		s.Topics[topicName] = topic
 	}
+	s.mu.Unlock()
 
 	clientID := conn.RemoteAddr().String()
 	msgChan := topic.Subscribe(clientID)
@@ -168,7 +174,10 @@ func (s *Server) handleUnsubscribe(request map[string]interface{}, encoder *json
 		return
 	}
 
-	topic, exists := s.GetTopic(topicName)
+	s.mu.Lock()
+	topic, exists := s.Topics[topicName]
+	s.mu.Unlock()
+	
 	if exists {
 		clientID := conn.RemoteAddr().String()
 		topic.Unsubscribe(clientID)
